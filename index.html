@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>KConnct</title>
+<style>
+:root{color-scheme:dark;--bg:#090a0e;--fg:#fff;--muted:#aab0bc;--glass:#171a24d9;--line:#ffffff26;--chip:#ffffff12}
+body.light{color-scheme:light;--bg:#edf1f8;--fg:#121724;--muted:#50576a;--glass:#ffffffdc;--line:#0e193324;--chip:#14284a0b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px system-ui,-apple-system,sans-serif}
+#bg{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+#ui{position:relative;z-index:1;min-height:100vh}
+header{position:sticky;top:0;z-index:3;display:flex;justify-content:space-between;align-items:center;padding:12px 18px;background:var(--glass);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:1px solid var(--line)}
+.logo{font-size:24px;font-weight:850;letter-spacing:-1.5px}main{max-width:680px;margin:auto;padding:24px 18px 220px}
+.hero{text-align:center;padding:60px 0 32px}.mark{font-size:80px;font-weight:900;letter-spacing:-7px;animation:float 4s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-12px)}}@keyframes enter{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+h1{font-size:36px;letter-spacing:-1.6px;margin:12px 0}p{line-height:1.55}.muted,small{color:var(--muted)}
+button,input,textarea{font:inherit}button{color:var(--fg);background:var(--chip);border:1px solid var(--line);border-radius:24px;padding:12px 18px;cursor:pointer;touch-action:manipulation;transition:transform .2s,background .2s}
+button:active{transform:scale(.94)}button:disabled{opacity:.45;cursor:default}.primary{background:var(--fg);color:var(--bg);font-weight:700}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid #62d8ff;outline-offset:3px}
+.composer{position:fixed;z-index:5;bottom:calc(12px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(94%,680px);background:var(--glass);border:1px solid var(--line);border-radius:28px;padding:14px;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px)}
+input,textarea{width:100%;color:var(--fg);background:var(--chip);border:1px solid var(--line);border-radius:16px;padding:12px;font-size:16px}textarea{resize:vertical;min-height:72px;max-height:130px;background:transparent;border:0}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.post{background:var(--glass);border-radius:22px;padding:18px;border:1px solid var(--line);margin:14px 0;animation:enter .3s ease}
+.post p{white-space:pre-wrap;overflow-wrap:anywhere}.actions{display:flex;gap:6px;flex-wrap:wrap}.actions button{padding:9px 13px}
+#overlay{position:fixed;inset:0;background:#0009;z-index:8}
+aside{position:fixed;inset:0 auto 0 0;width:min(290px,85vw);background:var(--glass);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);padding:22px;z-index:9;border-right:1px solid var(--line);transform:translateX(-105%);visibility:hidden;transition:transform .3s,visibility .3s}
+aside.open{transform:translateX(0);visibility:visible}aside button{display:block;width:100%;text-align:left;margin:8px 0}
+[hidden]{display:none!important}body.paused .mark{animation-play-state:paused}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+<div id="ui">
+<header><button id="menu" aria-label="Open menu">☰</button><span class="logo">KConnct</span><div id="account"></div></header>
+<main>
+<section id="login" class="hero">
+<div class="mark">K↗</div><h1>Stay connected.</h1>
+<p class="muted">Your new social space.</p>
+<button class="primary" id="signin" disabled>Sign in</button>
+<p id="status" role="status">Connecting to Clerk…</p>
+<button id="retry" hidden>Retry connection</button>
+<p><small>Private development prototype. Ask the project administrator for access.</small></p>
+</section>
+<section id="app" hidden>
+<div class="hero" id="welcome"><div class="mark">K↗</div><h1 id="greeting">What's new?</h1><p class="muted">Create your first post.</p></div>
+<div class="row"><h2 id="title">Home</h2><small>Local posts only</small></div>
+<input id="search" placeholder="Search your posts" aria-label="Search your posts" hidden>
+<div id="feed"></div><p id="notice" role="status"></p>
+</section>
+</main>
+<div id="composer" class="composer" hidden>
+<textarea id="message" maxlength="1000" aria-label="Post content" placeholder="What's on your mind?"></textarea>
+<div class="row"><small id="count">0 / 1000</small><button id="publish" class="primary" disabled>Post ↑</button></div>
+</div>
+<div id="overlay" hidden></div>
+<aside id="sidebar" aria-label="Navigation">
+<div class="logo">KConnct</div>
+<button data-page="home">⌂ Home</button><button data-page="search">⌕ Search</button>
+<button data-page="saved">☆ Saved posts</button><button id="theme">◐ Change theme</button>
+<button id="motion">Ⅱ Pause background</button><button id="close">× Close menu</button>
+<p class="muted">© 2026 KH Games</p>
+</aside>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+let posts=[],key="",page="home",mounted=false,ready=false;
+function read(k,f){try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}}
+function write(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}}
+function menu(open){$("sidebar").classList.toggle("open",open);$("overlay").hidden=!open;$("menu").setAttribute("aria-expanded",String(open))}
+$("menu").onclick=()=>menu(true);$("close").onclick=$("overlay").onclick=()=>menu(false);
+addEventListener("keydown",e=>{if(e.key==="Escape")menu(false)});
+document.body.classList.toggle("light",read("kcTheme","dark")==="light");
+$("theme").onclick=()=>{document.body.classList.toggle("light");write("kcTheme",document.body.classList.contains("light")?"light":"dark")};
+function go(p){page=p;$("title").textContent={home:"Home",search:"Search",saved:"Saved posts"}[p];$("search").hidden=p!=="search";menu(false);render()}
+document.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>go(b.dataset.page));
+$("search").oninput=render;
+function count(){$("count").textContent=$("message").value.length+" / 1000";$("publish").disabled=!$("message").value.trim()||!key}
+$("message").oninput=count;
+function fail() {if(ready)return;$("status").textContent="Unable to connect to Clerk. Check your internet and retry.";$("retry").hidden=false}
+$("retry").onclick=()=>location.reload();
+async function startClerk(){try{await window.Clerk.load();window.Clerk.addListener(sync);sync();ready=true;$("signin").disabled=false;$("status").textContent="Ready";$("retry").hidden=true}catch{fail()}}
+$("signin").onclick=()=>{if(ready)window.Clerk.openSignIn()};
+function sync(){
+ const user=window.Clerk.user;
+ $("login").hidden=!!user;$("app").hidden=!user;$("composer").hidden=!user;
+ if(!user){if(mounted){window.Clerk.unmountUserButton($("account"));mounted=false}posts=[];key="";$("message").value="";$("search").value="";count();go("home");return}
+ if(!mounted){window.Clerk.mountUserButton($("account"));mounted=true}
+ const next="kconnct-v2-"+user.id;
+ if(next!==key){key=next;const old=read(key,[]);posts=Array.isArray(old)?old.filter(p=>p&&typeof p.text==="string"):[];$("message").value="";$("search").value="";go("home")}
+ $("greeting").textContent="What's new, "+(user.username||user.firstName||"creator")+"?";count();render()
+}
+$("publish").onclick=()=>{
+ if(!window.Clerk?.user||!key)return;
+ const text=$("message").value.trim();if(!text)return;
+ posts.unshift({id:crypto.randomUUID?.()||String(Date.now())+Math.random(),text,name:window.Clerk.user.username||window.Clerk.user.firstName||"Creator",date:new Date().toLocaleString(),liked:false,saved:false});
+ $("message").value="";count();go("home");save()
+};
+function save(){if(!key)return;$("notice").textContent=write(key,posts)?"":"Device storage unavailable; changes may be lost.";render()}
+function el(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
+function action(text,fn){const b=el("button",text);b.onclick=fn;return b}
+function render(){
+ const feed=$("feed");feed.replaceChildren();$("welcome").hidden=posts.length>0||page!=="home";
+ const visible=posts.filter(p=>page==="saved"?p.saved:page==="search"?p.text.toLowerCase().includes($("search").value.toLowerCase()):true);
+ if(!visible.length&&page!=="home")feed.append(el("p","No posts found.","muted"));
+ visible.forEach(p=>{
+  const card=el("article","","post"),a=el("div","","actions");
+  a.append(action(p.liked?"♥ 1":"♡ Like",()=>{p.liked=!p.liked;save()}),action(p.saved?"★ Saved":"☆ Save",()=>{p.saved=!p.saved;save()}),action("Copy",async()=>{try{await navigator.clipboard.writeText(p.text);$("notice").textContent="Copied."}catch{$("notice").textContent="Clipboard unavailable."}}),action("Delete",()=>{if(confirm("Delete this local post?")){posts=posts.filter(x=>x!==p);save()}}));
+  card.append(el("strong",p.name||"Creator"),el("div",p.date||"","muted"),el("p",p.text),a);feed.append(card)
+ })
+}
+const script=document.createElement("script");
+script.src="https://helpful-bluebird-3389.clerk.accounts.dev/npm/@clerk/clerk-js@5/dist/clerk.browser.js";
+script.crossOrigin="anonymous";script.async=true;
+script.setAttribute("data-clerk-publishable-key","pk_test_aGVscGZ1bC1ibHVlYmlyZC0zMzg5LmNsZXJrLmFjY291bnRzLmRldiQ");
+script.onload=startClerk;script.onerror=fail;document.head.append(script);setTimeout(fail,20000);
+</script>
+<script>
+(()=>{
+ const c=document.getElementById("bg"),ctx=c.getContext("2d");if(!ctx)return;
+ let w,h,stars,t=0,last=0,moving=!matchMedia("(prefers-reduced-motion: reduce)").matches;
+ function update(){document.body.classList.toggle("paused",!moving);$("motion").textContent=moving?"Ⅱ Pause background":"▶ Resume background"}
+ $("motion").onclick=()=>{moving=!moving;update()};update();
+ function resize(){w=Math.max(1,innerWidth);h=Math.max(1,innerHeight);const d=Math.min(devicePixelRatio||1,2);c.width=w*d;c.height=h*d;ctx.setTransform(d,0,0,d,0,0);stars=Array.from({length:100},()=>({x:Math.random()*w,y:Math.random()*h,r:.4+Math.random()*1.6,s:8+Math.random()*20}))}
+ resize();addEventListener("resize",resize);
+ function draw(ms){
+  if(moving&&last)t+=Math.min(.05,(ms-last)/1000);last=ms;
+  const light=document.body.classList.contains("light");
+  ctx.fillStyle=light?"#edf1f8":"#090a0e";ctx.fillRect(0,0,w,h);
+  for(let i=0;i<5;i++){const x=w*(.5+.45*Math.sin(t*.35+i*2)),y=h*(.5+.4*Math.cos(t*.3+i)),g=ctx.createRadialGradient(x,y,0,x,y,Math.max(w,h)*.6);g.addColorStop(0,light?"rgba(80,125,185,.16)":"rgba(160,175,205,.21)");g.addColorStop(1,"rgba(0,0,0,0)");ctx.fillStyle=g;ctx.fillRect(0,0,w,h)}
+  for(let j=0;j<12;j++){ctx.beginPath();for(let x=0;x<=w+6;x+=6){const y=h*.62+j*10+Math.sin(x*.009+t+j*.23)*58+Math.cos(x*.005-t*.55)*30;if(!x)ctx.moveTo(x,y);else ctx.lineTo(x,y)}ctx.strokeStyle=light?"rgba(50,90,155,.15)":"rgba(190,210,255,.13)";ctx.lineWidth=1.3;ctx.stroke()}
+  stars.forEach((s,i)=>{ctx.beginPath();ctx.arc((s.x+t*s.s)%w,((s.y-t*s.s*.4)%h+h)%h,s.r,0,Math.PI*2);ctx.fillStyle=(light?"rgba(65,90,130,":"rgba(255,255,255,") +(.5+.3*Math.sin(t*2+i))+")";ctx.fill()});
+  requestAnimationFrame(draw)
+ }
+ requestAnimationFrame(draw)
+})();
+</script>
+</body>
+</html>
